@@ -1,0 +1,149 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: dr-postgres
+    environment:
+      POSTGRES_DB: dr_orchestrator
+      POSTGRES_USER: dr_user
+      POSTGRES_PASSWORD: dr_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dr_user -d dr_orchestrator"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  kafka:
+    image: apache/kafka:3.8.1
+    container_name: dr-kafka
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+    healthcheck:
+      test: [ "CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1" ]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  minio:
+    image: chrislusf/seaweedfs:latest
+    container_name: dr-minio
+    command: server -s3 -dir=/data
+    ports:
+      - "9000:8333"
+    healthcheck:
+      test: [ "CMD-SHELL", "wget -qO- http://localhost:8333/status >/dev/null 2>&1 || exit 1" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  dr-orchestrator-api:
+    build:
+      context: .
+      dockerfile: dr-orchestrator-api/Dockerfile
+    container_name: dr-orchestrator-api
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/dr_orchestrator
+      SPRING_DATASOURCE_USERNAME: dr_user
+      SPRING_DATASOURCE_PASSWORD: dr_password
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  dr-orchestrator-incident-service:
+    build:
+      context: .
+      dockerfile: dr-orchestrator-incident-service/Dockerfile
+    container_name: dr-orchestrator-incident-service
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/dr_orchestrator
+      SPRING_DATASOURCE_USERNAME: dr_user
+      SPRING_DATASOURCE_PASSWORD: dr_password
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  dr-orchestrator-script-processor:
+    build:
+      context: .
+      dockerfile: dr-orchestrator-script-processor/Dockerfile
+    container_name: dr-orchestrator-script-processor
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/dr_orchestrator
+      SPRING_DATASOURCE_USERNAME: dr_user
+      SPRING_DATASOURCE_PASSWORD: dr_password
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  dr-orchestrator-diagnostic-data-service:
+    build:
+      context: .
+      dockerfile: dr-orchestrator-diagnostic-data-service/Dockerfile
+    container_name: dr-orchestrator-diagnostic-data-service
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/dr_orchestrator
+      SPRING_DATASOURCE_USERNAME: dr_user
+      SPRING_DATASOURCE_PASSWORD: dr_password
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      DR_S3_ENDPOINT: http://minio:9000
+      DR_S3_ACCESS_KEY: dr_minio_user
+      DR_S3_SECRET_KEY: dr_minio_password
+      DR_S3_BUCKET: dr-diagnostics
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+  dr-orchestrator-agent:
+    build:
+      context: .
+      dockerfile: dr-orchestrator-agent/Dockerfile
+    container_name: dr-orchestrator-agent
+    ports:
+      - "8084:8084"
+    environment:
+      DR_ORCHESTRATOR_API_URL: http://dr-orchestrator-api:8080
+      DR_ORCHESTRATOR_DIAG_URL: http://dr-orchestrator-diagnostic-data-service:8083
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      DR_AGENT_SYSTEM_ID: 1
+      DR_AGENT_FQDN: pg-node-02.local
+      DR_AGENT_VERSION: v1.4.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+      dr-orchestrator-api:
+        condition: service_started

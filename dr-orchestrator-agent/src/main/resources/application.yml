@@ -1,0 +1,24 @@
+server:
+  port: 8084
+spring:
+  application:
+    name: dr-orchestrator-agent
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: dr-agent-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+dr:
+  orchestrator:
+    api-url: ${DR_ORCHESTRATOR_API_URL:http://localhost:8080}
+    diag-url: ${DR_ORCHESTRATOR_DIAG_URL:http://localhost:8083}
+  agent:
+    system-id: ${DR_AGENT_SYSTEM_ID:1}
+    fqdn: ${DR_AGENT_FQDN:pg-node-02.local}
+    version: ${DR_AGENT_VERSION:v1.4.0}

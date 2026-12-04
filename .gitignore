@@ -1,0 +1,6 @@
+# Project exclude paths
+/dr-orchestrator-agent/target/
+/dr-orchestrator-api/target/
+/dr-orchestrator-diagnostic-data-service/target/
+/dr-orchestrator-incident-service/target/
+/dr-orchestrator-script-processor/target/

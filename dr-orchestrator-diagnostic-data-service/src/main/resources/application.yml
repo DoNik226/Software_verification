@@ -1,0 +1,28 @@
+server:
+  port: 8083
+spring:
+  application:
+    name: dr-orchestrator-diagnostic-data-service
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/dr_orchestrator}
+    username: ${SPRING_DATASOURCE_USERNAME:dr_user}
+    password: ${SPRING_DATASOURCE_PASSWORD:dr_password}
+  jpa:
+    hibernate:
+      ddl-auto: none
+  sql:
+    init:
+      mode: always
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+dr:
+  s3:
+    endpoint: ${DR_S3_ENDPOINT:http://minio:8333}
+    access-key: ${DR_S3_ACCESS_KEY:test}
+    secret-key: ${DR_S3_SECRET_KEY:test}
+    region: ${DR_S3_REGION:us-east-1}
+    bucket: ${DR_S3_BUCKET:dr-diagnostics}
